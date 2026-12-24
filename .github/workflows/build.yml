@@ -116,6 +116,41 @@ jobs:
         shell: pwsh
         run: Get-Process -Name "NOVYRA Download Manager" -ErrorAction SilentlyContinue | Stop-Process -Force
 
+      - name: Icon evidence (installer vs app exe) and a folder screenshot
+        shell: pwsh
+        run: |
+          $dir = "icon-shots"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $installer = Get-ChildItem rust/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          $app = Get-ChildItem rust/target/release -Filter *.exe | Where-Object { $_.Name -ne 'ndm-host.exe' } | Select-Object -First 1
+          Copy-Item $installer.FullName $dir
+          Copy-Item $app.FullName $dir
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in @(Get-ChildItem $dir -Filter *.exe)) {
+            $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($f.FullName)
+            $bmp = $ico.ToBitmap()
+            $big = New-Object System.Drawing.Bitmap 256,256
+            $g = [System.Drawing.Graphics]::FromImage($big)
+            $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
+            $g.DrawImage($bmp, 0, 0, 256, 256)
+            $big.Save("$dir/$($f.BaseName)-icon.png")
+          }
+          $a = (Get-FileHash "$dir/$($app.BaseName)-icon.png").Hash
+          $b = (Get-FileHash "$dir/$($installer.BaseName)-icon.png").Hash
+          Write-Output "app exe icon hash:      $a"
+          Write-Output "installer icon hash:    $b"
+          Write-Output "installer file:         $($installer.Name)  $($installer.Length) bytes"
+          if ($a -ne $b) { throw "the installer icon still differs from the app icon" }
+          Start-Process explorer.exe $dir
+          Start-Sleep -Seconds 12
+          Add-Type -AssemblyName System.Windows.Forms
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $gfx = [System.Drawing.Graphics]::FromImage($shot)
+          $gfx.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $shot.Save("$dir/folder.png")
+          Get-ChildItem $dir | Select-Object Name,Length
+
       - name: Publish the release to the private repository
         if: success()
         shell: pwsh
@@ -136,5 +171,5 @@ jobs:
             gh release create rust-1.0.7 --repo $env:REPO --title "NOVYRA Download Manager 1.0.7 - Rust build" --notes "Same program and the same UI as 1.0.6, with the engine, the native messaging host and the desktop shell written in Rust. Installer plus the Chrome and Edge extensions."
           }
           gh release upload rust-1.0.7 --repo $env:REPO $exe.FullName "out/NOVYRA-DM-Chrome-Extension-1.0.7-$sha.zip" "out/NOVYRA-DM-Edge-Extension-1.0.7-$sha.zip" --clobber
-          gh release upload rust-1.0.7 --repo $env:REPO e2e-screenshots/rust-ui-1440.jpg e2e-screenshots/rust-ui-1280.jpg --clobber
+          gh release upload rust-1.0.7 --repo $env:REPO e2e-screenshots/rust-ui-1440.jpg e2e-screenshots/rust-ui-1280.jpg icon-shots/*.png --clobber
           (gh release view rust-1.0.7 --repo $env:REPO --json assets | ConvertFrom-Json).assets | ForEach-Object { "{0}  {1} bytes" -f $_.name, $_.size }
