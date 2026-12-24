@@ -137,4 +137,4 @@ jobs:
           }
           gh release upload rust-1.0.7 --repo $env:REPO $exe.FullName "out/NOVYRA-DM-Chrome-Extension-1.0.7-$sha.zip" "out/NOVYRA-DM-Edge-Extension-1.0.7-$sha.zip" --clobber
           gh release upload rust-1.0.7 --repo $env:REPO e2e-screenshots/rust-ui-1440.jpg e2e-screenshots/rust-ui-1280.jpg --clobber
-          gh release view rust-1.0.7 --repo $env:REPO --json assets -q ".assets[] | .name + '  ' + (.size|tostring)"
+          (gh release view rust-1.0.7 --repo $env:REPO --json assets | ConvertFrom-Json).assets | ForEach-Object { "{0}  {1} bytes" -f $_.name, $_.size }
